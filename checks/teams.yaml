@@ -1,0 +1,40 @@
+# Scenarios attacking the invariants of specs/teams.md. Row-by-row scenarios follow with the runnable profile.
+# ann, ben and cat are accounts made with @specfork/auth sign_up (emails ann@x.test, ben@x.test, cat@x.test), all verified.
+- id: no-ownerless-team
+  covers: [TEAM-I1, TEAM-7]
+  steps:
+    - {do: create_team, as: ann, with: {name: Acme, slug: acme}, expect: {ok: true}}
+    - {do: invite, as: ann, with: {team_id: $create_team.team_id, email: ben@x.test, role: owner}, expect: {ok: true}}
+    - {do: leave, as: ann, with: {team_id: $create_team.team_id}, expect: {error: last_owner}}
+    - {do: accept_invite, as: ben, with: {invite: $invite.invite}, expect: {ok: true}}
+    - {do: leave, as: ann, with: {team_id: $create_team.team_id}, expect: {ok: true}}
+    - {do: leave, as: ben, with: {team_id: $create_team.team_id}, expect: {error: last_owner}}
+
+- id: pending-grants-nothing
+  covers: [TEAM-I2, TEAM-2]
+  steps:
+    - {do: create_team, as: ann, with: {name: Acme, slug: acme}, expect: {ok: true}}
+    - {do: invite, as: ann, with: {team_id: $create_team.team_id, email: ben@x.test, role: admin}, expect: {ok: true}}
+    - {do: read_team, as: ben, with: {team_id: $create_team.team_id}, expect: {error: 403}}
+    - {do: invite, as: ben, with: {team_id: $create_team.team_id, email: cat@x.test, role: member}, expect: {error: 403}}
+
+- id: stale-invite-is-void
+  covers: [TEAM-I3, TEAM-18]
+  steps:
+    - {do: create_team, as: ann, with: {name: Acme, slug: acme}, expect: {ok: true}}
+    - {do: invite, as: ann, with: {team_id: $create_team.team_id, email: ben@x.test, role: admin}, expect: {ok: true}}
+    - {do: accept_invite, as: ben, with: {invite: $invite.invite}, expect: {ok: true}}
+    - {do: invite, name: cat_invite, as: ben, with: {team_id: $create_team.team_id, email: cat@x.test, role: admin}, expect: {ok: true}}
+    - {do: set_role, as: ann, with: {team_id: $create_team.team_id, user: ben, role: member}, expect: {ok: true}}
+    - {do: accept_invite, as: cat, with: {invite: $cat_invite.invite}, expect: {error: invite_void}}
+    - {do: read_team, as: cat, with: {team_id: $create_team.team_id}, expect: {error: 403}}
+
+- id: removed-means-out
+  covers: [TEAM-I4, TEAM-8]
+  steps:
+    - {do: create_team, as: ann, with: {name: Acme, slug: acme}, expect: {ok: true}}
+    - {do: invite, as: ann, with: {team_id: $create_team.team_id, email: ben@x.test, role: member}, expect: {ok: true}}
+    - {do: accept_invite, as: ben, with: {invite: $invite.invite}, expect: {ok: true}}
+    - {do: read_team, as: ben, with: {team_id: $create_team.team_id}, expect: {ok: true}}
+    - {do: remove_member, as: ann, with: {team_id: $create_team.team_id, user: ben}, expect: {ok: true}}
+    - {do: read_team, as: ben, with: {team_id: $create_team.team_id}, expect: {error: 403}}
